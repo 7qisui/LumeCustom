@@ -67,7 +67,7 @@ export function validWallpaperMediaUrl(value, allowEmpty = false) {
   try {
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password &&
-      ["https://lume-wallpaper.local","https://static.lumedesktop.com",
+      ["https://lume-wallpaper.local","https://lume-custom.local","https://static.lumedesktop.com",
         "https://lume-12345-1444884137.cos.ap-nanjing.myqcloud.com"].includes(url.origin) &&
       url.pathname !== "/" && !/[\u0000-\u0020\\]/.test(value);
   } catch {
@@ -354,7 +354,21 @@ function validResourceSnapshot(m) {
     ["shell","webview","music","gpu","wallpaper","nonWallpaper"].every(key => validResourceGroup(m[key])) &&
     Array.isArray(m.processes) && m.processes.length <= 4096 && m.processes.every(validResourceProcess);
 }
+function validHomeCarouselState(m) {
+  return exactKeys(m, ["version", "type", "items"]) && m.version === 1 && m.type === "home-carousel-state" &&
+    Array.isArray(m.items) && m.items.length <= 32 &&
+    m.items.every(item => exactKeys(item, ["id", "title", "url"]) &&
+      typeof item.id === "string" && item.id.length > 0 && item.id.length <= 128 &&
+      typeof item.title === "string" && item.title.length <= 260 &&
+      typeof item.url === "string" && /^https:\/\/lume-custom\.local\/carousel\/[A-Za-z0-9._-]+$/.test(item.url));
+}
+function validHomeCarouselCommand(action, fields) {
+  if (["snapshot", "import"].includes(action)) return exactKeys(fields, []);
+  if (action === "remove") return exactKeys(fields, ["id"]) && typeof fields.id === "string" && fields.id.length > 0 && fields.id.length <= 128;
+  return false;
+}
 export function validHostMessage(m) {
+  if(m?.type==='home-carousel-state')return validHomeCarouselState(m);
   if(m?.type==='island-tools-state')return validIslandToolsState(m);
   if(m?.type==='glass-settings-state')return validGlassSettingsState(m);
   if(m?.type==='island-notifications-state')return validIslandNotificationState(m);
@@ -401,13 +415,10 @@ export function validHostMessage(m) {
     (!Object.hasOwn(m,"generation") || integerIn(m.generation,1,0xffffffff));
   if (m.type === "window") return typeof m.fullscreen === "boolean";
   if (m.type === "navigate") return m.page === "applicationSettings"
-    ? exactKeys(m,["version","type","page","section"]) && ["general","user","autostart","diagnostics","support","about"].includes(m.section)
+    ? exactKeys(m,["version","type","page","section"]) && ["general","diagnostics","support","about"].includes(m.section)
     : m.page==='dynamicIsland'?exactKeys(m,['version','type','page'],['section'])&&
       (!Object.hasOwn(m,'section')||m.section==='notifications'||islandStyleWidgets.includes(m.section))
-    : m.page==='radial'?exactKeys(m,['version','type','page'],['section'])&&
-      (!Object.hasOwn(m,'section')||m.section==='shortcut')
-    : m.page==="music"&&m.section==="desktop"?exactKeys(m,["version","type","page","section"])
-    : exactKeys(m,["version","type","page"]) && ["clock","calendar","performance","pomodoro","countdown","moments","spectrum","almanac","todayTodo","weather","organizer","icons","taskbar","minimize","music","dock"].includes(m.page);
+    : exactKeys(m,["version","type","page"]) && ["clock","countdown","moments","todayTodo","icons","taskbar","dock"].includes(m.page);
   if(m.type==='taskbar-state') {
     return exactKeys(m,['version','type','enabled','running','transparentTaskbar','autoHideTaskbar','hideBehavior',
       'applying','pendingRecovery','taskbars','mode','error','loadStatus','revision'],
@@ -644,6 +655,20 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
         return false;
       }
     },
+    homeCarousel(action, fields = {}) {
+      return postScoped("home-carousel", action, fields, validHomeCarouselCommand);
+    },
+    dropCarouselFiles(files) {
+      if (!Array.isArray(files) || !files.length || files.length>32 ||
+        typeof globalThis.File!=="function" || !files.every(file=>file instanceof File) ||
+        typeof webview?.postMessageWithAdditionalObjects!=="function") return false;
+      try {
+        webview.postMessageWithAdditionalObjects("v1|carousel|dropFiles",files);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     dropFiles(files) {
       if (!Array.isArray(files) || !files.length || files.length>32 ||
         typeof globalThis.File!=="function" || !files.every(file=>file instanceof File) ||
@@ -782,7 +807,7 @@ export function createBridge(webview = globalThis.window?.chrome?.webview) {
            (action === "theme" && themes.includes(value)) || (action === "material" && calendarMaterials.includes(value)))) ||
         (kind === "window" &&
           parts.length === 2 &&
-          ["minimize", "maximize", "close", "drag", "dropzone-local", "dropzone-music", "dropzone-none"].includes(action)) ||
+          ["minimize", "maximize", "close", "drag", "dropzone-local", "dropzone-carousel", "dropzone-none"].includes(action)) ||
         (kind === "clock" &&
           parts.length === 3 &&
           ((action === "enabled" && typeof value === "boolean") ||

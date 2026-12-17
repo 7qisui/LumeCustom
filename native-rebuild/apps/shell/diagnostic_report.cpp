@@ -357,8 +357,11 @@ Json ShellEnvironment() {
     result["taskbarWindow"] = tray != nullptr;
     result["taskbarXamlIsland"] = tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr);
     result["secondaryTaskbars"] = 0;
-    for (HWND window = nullptr; (window = FindWindowExW(nullptr, window, L"Shell_SecondaryTrayWnd", nullptr));)
+    for (HWND window = nullptr;;) {
+        window = FindWindowExW(nullptr, window, L"Shell_SecondaryTrayWnd", nullptr);
+        if (!window) break;
         result["secondaryTaskbars"] = result["secondaryTaskbars"].get<int>() + 1;
+    }
     result["progman"] = FindWindowW(L"Progman", nullptr) != nullptr;
     DWORD explorer = 0;
     if (tray) GetWindowThreadProcessId(tray, &explorer);

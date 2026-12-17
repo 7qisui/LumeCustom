@@ -1,4 +1,4 @@
-export function mountWallpaperDrop(root,{isEnabled,onFiles,onError}) {
+export function mountWallpaperDrop(root,{selector='[data-wallpaper-drop-zone="local"]',errorMessage="一次最多导入 32 个文件",isEnabled,onFiles,onError}) {
   let highlighted=null;
   const highlight=zone=>{
     if (highlighted===zone) return;
@@ -9,7 +9,7 @@ export function mountWallpaperDrop(root,{isEnabled,onFiles,onError}) {
   const hasFiles=event=>Array.from(event.dataTransfer?.types || []).includes("Files");
   const isActive=()=>isEnabled() && !(root.ownerDocument || root).hidden;
   const zoneFor=event=>isActive() ?
-    event.target?.closest?.('[data-wallpaper-drop-zone="local"]') : null;
+    event.target?.closest?.(selector) : null;
   const handlers={
     dragover(event) {
       if (!hasFiles(event)) return;
@@ -25,7 +25,7 @@ export function mountWallpaperDrop(root,{isEnabled,onFiles,onError}) {
       highlight(zone);
     },
     dragleave(event) {
-      if (!event.relatedTarget || !event.relatedTarget.closest?.('[data-wallpaper-drop-zone="local"]'))
+      if (!event.relatedTarget || !event.relatedTarget.closest?.(selector))
         highlight(null);
     },
     drop(event) {
@@ -35,7 +35,7 @@ export function mountWallpaperDrop(root,{isEnabled,onFiles,onError}) {
       if (!zoneFor(event)) return;
       const files=Array.from(event.dataTransfer.files);
       if (!files.length) return;
-      if (files.length>32) {onError("一次最多导入 32 个壁纸文件");return;}
+      if (files.length>32) {onError(errorMessage);return;}
       onFiles(files);
     },
     dragend() {highlight(null);},

@@ -1492,3 +1492,71 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
     --card-columns: 2;
   }
 }
+/* Custom UI background image replacing solid dark/light surfaces on non-Home pages */
+/* Keep #content without a stacking context so .settings-side-nav__back (z-index: 10000) stays above #titlebar (z-index: 9999). */
+.lume-custom-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+#app.has-custom-bg .lume-custom-backdrop {
+  display: block;
+}
+.lume-custom-backdrop__image {
+  position: absolute;
+  inset: -24px;
+  background-image: var(--lume-custom-bg-image, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(var(--lume-custom-bg-blur, 14px));
+  transform: scale(1.06);
+}
+.lume-custom-backdrop__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 12, 16, calc(var(--lume-custom-bg-dim, 45) / 100));
+}
+#app.has-custom-bg {
+  background: transparent;
+}
+#app.has-custom-bg .ExperienceRoot,
+#app.has-custom-bg .DesktopBeautyLayout,
+#app.has-custom-bg .settings--sidebar,
+#app.has-custom-bg .application-settings,
+#app.has-custom-bg .settings,
+#app.has-custom-bg .settings-body {
+  background: transparent;
+}
+#app.has-custom-bg .settings--sidebar,
+#app.has-custom-bg .application-settings {
+  --beauty-panel: rgba(20, 24, 32, 0.56);
+  --beauty-control: rgba(255, 255, 255, 0.1);
+}
+#app.has-custom-bg .settings-side-nav {
+  background: rgba(16, 20, 28, 0.62);
+  backdrop-filter: blur(18px) saturate(1.12);
+}
+#app.has-custom-bg .application-settings__field,
+#app.has-custom-bg .application-settings__brand,
+#app.has-custom-bg .application-settings__copyright,
+#app.has-custom-bg .application-settings__diagnostics-intro,
+#app.has-custom-bg .settings-card,
+#app.has-custom-bg .Card {
+  background: rgba(20, 24, 32, 0.56);
+  border-color: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(16px) saturate(1.1);
+}
+.HomeRoot.wallpaper-drop-active::after {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  border: 2px dashed rgba(255, 255, 255, 0.65);
+  border-radius: 26px;
+  background: rgba(20, 24, 32, 0.25);
+  pointer-events: none;
+  z-index: 4;
+}

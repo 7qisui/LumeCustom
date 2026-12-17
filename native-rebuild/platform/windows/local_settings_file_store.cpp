@@ -69,7 +69,7 @@ bool Writable(const std::filesystem::path& folder);
 // The user's data lives beside the program by default (<install>\Data). A folder
 // chosen in Settings is kept in HKCU so it survives the move itself; the
 // per-user folder remains the fallback when the install folder is read-only.
-constexpr wchar_t DataKey[] = L"Software\\Lume";
+constexpr wchar_t DataKey[] = L"Software\\LumeCustom";
 constexpr wchar_t DataValue[] = L"DataDirectory";
 constexpr wchar_t PendingValue[] = L"PendingDataDirectory";
 std::wstring ModuleFolder() {
@@ -104,14 +104,17 @@ std::filesystem::path LegacyDataRoot() {
     wchar_t value[32768]{};
     const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", value, static_cast<DWORD>(std::size(value)));
     if (!length || length >= std::size(value)) return {};
-    return std::filesystem::path(value) / L"Lume";
+    return std::filesystem::path(value) / L"LumeCustom";
 }
 const std::wstring& DataRootWide() {
     static const std::wstring root = [] {
-        // Account credentials and to-dos are private to the Windows user: by default
-        // they stay in that user's own folder, never in the shared install folder.
         const auto chosen = ReadRegistry(DataValue);
         if (!chosen.empty() && Writable(chosen)) return chosen;
+        const auto moduleFolder = ModuleFolder();
+        if (!moduleFolder.empty()) {
+            const auto portable = std::filesystem::path(moduleFolder) / L"Data";
+            if (Writable(portable)) return portable.wstring();
+        }
         return LegacyDataRoot().wstring();
     }();
     return root;
@@ -119,7 +122,7 @@ const std::wstring& DataRootWide() {
 bool HasData(const std::filesystem::path& folder) {
     std::error_code error;
     return std::filesystem::exists(folder / L"application-settings.json", error) ||
-        std::filesystem::exists(folder / L"account", error) ||
+        std::filesystem::exists(folder / L"UiAssets", error) ||
         std::filesystem::exists(folder / L"todo-data", error);
 }
 bool NeedsMove(const std::filesystem::path& from, const std::filesystem::path& to) {
@@ -292,5 +295,6 @@ bool ApplyPendingDataMove(std::string& error) {
 std::string GetApplicationSettingsPath() { return PreferencesPath(L"application-settings.json"); }
 std::string GetDiagnosticsPath() { return PreferencesPath(L"diagnostics.json"); }
 std::string GetAccountRootPath() { return PathUnderLume(L"Account", true); }
+std::string GetCustomUiAssetsRootPath() { return PathUnderLume(L"UiAssets", true); }
 
 }  // namespace lume::platform::windows

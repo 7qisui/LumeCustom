@@ -10,75 +10,47 @@ import { organizerStatus } from "./organizer.js";
 // The first home paint must not wait for the native catalog snapshot. The last
 // hero is remembered as a small URL record and rendered from the WebView disk
 // cache until the real state arrives: no extra request, no extra memory.
-const HOME_HERO_KEY = "lume.home.hero";
-function readHomeHero() {
-  try {
-    const raw = globalThis.localStorage?.getItem(HOME_HERO_KEY) || "";
-    if (!raw) return null;
-    const value = JSON.parse(raw);
-    return value && typeof value === "object" && typeof value.url === "string" && value.url &&
-      typeof value.id === "string" ? value : null;
-  } catch { return null; }
+const DEFAULT_CAROUSEL_IMAGE = "assets/island-preview/forest.jpg";
+function carouselDisplayItems(state) {
+  const custom = state.homeCarousel?.items || [];
+  if (custom.length) {
+    return custom.map(item => ({ id: item.id, title: item.title || t("本地轮播图", "Local slide"), url: item.url, removable: true }));
+  }
+  return [{ id: "default-forest", title: t("欢迎使用 Lume（点击上传或拖入图片）", "Welcome to Lume (click or drop images)"), url: DEFAULT_CAROUSEL_IMAGE, removable: false }];
 }
-function writeHomeHero(value) {
-  try {
-    const raw = JSON.stringify(value);
-    if (globalThis.localStorage?.getItem(HOME_HERO_KEY) === raw) return;
-    globalThis.localStorage?.setItem(HOME_HERO_KEY, raw);
-  } catch { /* optional storage */ }
+export function rememberedHomeSlide(){
+  return 0;
 }
-function homeHeroRecord(item, source, url, tone) {
-  return { id: item.id, title: item.title || "", width: item.width || 0, height: item.height || 0,
-    kind: item.kind || "video", source: source || "", url, toneA: tone.toneA, toneB: tone.toneB };
-}
-export function rememberedHomeSlide(state){
-  const id=readHomeHero()?.id;
-  const index=wallpaperHomeItems(state).findIndex(item=>item.id===id);
-  return index>=0?index:0;
-}
-export function toolbar(active, query = "", kind = "video") {
+export function toolbar(active, query = "", kind = "all") {
   const views = [
     "home",
     "wallpaperLocal",
-    "wallpaperOfficial",
     "desktopBeauty",
   ];
-  const wallpaperView=["wallpaperOfficial","wallpaperLocal"].includes(active);
-  const kindOptions=active==="wallpaperOfficial" ? [["video",t("动态壁纸","Dynamic wallpapers")],["image",t("静态壁纸","Static wallpapers")]] :
-    [["all",t("全部壁纸","All wallpapers")],["video",t("动态壁纸","Dynamic wallpapers")],["image",t("静态壁纸","Static wallpapers")]];
+  const wallpaperView=active==="wallpaperLocal";
+  const kindOptions=[["all",t("全部壁纸","All wallpapers")],["video",t("动态壁纸","Dynamic wallpapers")],["image",t("静态壁纸","Static wallpapers")]];
   const kindValue=kindOptions.some(([value])=>value===kind) ? kind : kindOptions[0][0];
   const filter=wallpaperView ? wallpaperSelect("wallpaper-kind",kindValue,kindOptions,t("壁纸类型","Wallpaper type")) : "";
-  const labels=[t("首页","Home"),t("我的壁纸","My wallpapers"),t("官方壁纸","Official wallpapers"),t("桌面美化","Desktop styles")];
-  return `<div class="ModuleToolbar"><div class="toolbar-side left">${filter}</div><nav class="HomeModuleTabs" aria-label="${t("模块导航","Module navigation")}"><span class="HomeModuleHighlight" style="transform:translateX(${views.indexOf(active) * 100}%)"></span>${views.map((view, i) => `<button class="module-tab${view === active ? " active" : ""}" data-view="${view}" ${view === active ? 'aria-current="page"' : ""}>${labels[i]}</button>`).join("")}</nav><div class="toolbar-side right">${searchBox(query)}</div></div>`;
+  const labels=[t("首页","Home"),t("我的壁纸","My wallpapers"),t("桌面美化","Desktop styles")];
+  return `<div class="ModuleToolbar"><div class="toolbar-side left">${filter}</div><nav class="HomeModuleTabs" aria-label="${t("模块导航","Module navigation")}"><span class="HomeModuleHighlight" style="transform:translateX(${Math.max(0, views.indexOf(active)) * 100}%)"></span>${views.map((view, i) => `<button class="module-tab${view === active ? " active" : ""}" data-view="${view}" ${view === active ? 'aria-current="page"' : ""}>${labels[i]}</button>`).join("")}</nav><div class="toolbar-side right">${searchBox(query)}</div></div>`;
 }
 export function searchBox(query = "") {
   const label=t("搜索壁纸、桌面美化、模块","Search wallpapers, desktop styles, and mods");
   return `<form class="ModuleSearch" role="search"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" fill="none" stroke="currentColor" stroke-width="2.8"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="2.8"/></svg><input class="SearchInput" name="q" autocomplete="off" spellcheck="false" placeholder="${label}" aria-label="${label}" value="${h(query)}"><button type="button" class="SearchClear" data-action="clear" aria-label="${t("清除搜索","Clear search")}" ${query ? "" : "hidden"}>×</button></form>`;
 }
 export function home(state) {
-  const items=wallpaperHomeItems(state);
+  const items=carouselDisplayItems(state);
   const index=items.length ? ((state.slide % items.length) + items.length) % items.length : 0;
-  const online=items.length ? items[index] : null;
-  const loading=state.wallpaper.catalogStatus==="loading" || state.wallpaper.catalogStatus==="idle";
-  // Before the native catalog arrives, paint the remembered hero instead of an
-  // empty shell; the image bytes are already in the WebView disk cache.
-  const remembered=online || !loading ? null : readHomeHero();
-  const p=online || (remembered ? {id:remembered.id,title:remembered.title,width:remembered.width,
-    height:remembered.height,kind:remembered.kind} : undefined);
-  const imageSource=online ? wallpaperHeroImageUrl(online) : (remembered?.source || "");
-  const image=online ? wallpaperAssetPreferredUrl(imageSource) : (remembered?.url || "");
-  const fallback=online ? wallpaperAssetFallbackUrl(imageSource) : "";
-  const tone=online ? wallpaperCardTones(online) : (remembered
-    ? {toneA:remembered.toneA || "#1c1f24", toneB:remembered.toneB || "#2a2f36"}
-    : wallpaperCardTones(p || {id:"official-wallpaper",title:"官方壁纸"}));
-  if(online && image) writeHomeHero(homeHeroRecord(online, imageSource, image, tone));
-  const title=p?.title || (loading ? t("正在读取官方壁纸…","Loading official wallpapers…") : t("暂无官方壁纸","No official wallpapers"));
-  const imageMarkup=image ? `<img class="preview-image" data-wallpaper-preview data-wallpaper-asset-source="${h(imageSource)}" src="${h(image)}"${fallback ? ` data-wallpaper-fallback-src="${h(fallback)}"` : ""} alt="" decoding="async" fetchpriority="high" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2">` : "";
-  const slides=items.map((_,i)=>`<button class="dot${i === index ? " active" : ""}" data-dot="${i}" aria-label="${t(`第 ${i + 1} 张壁纸`,`Wallpaper ${i + 1}`)}" aria-current="${i === index}"></button>`).join("");
-  const arrows=items.length>1 ? [-1,1].map((delta) => `<button class="home-arrow ${delta < 0 ? "prev" : "next"}" data-slide="${delta}" aria-label="${delta < 0 ? t("上一张","Previous wallpaper") : t("下一张","Next wallpaper")}"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>`).join("") : "";
-  const action=p && online ? `<button class="card-action" data-wallpaper-id="${h(p.id)}" data-wallpaper-source="official">${t("前往","Open")}</button>` : "";
-  const metadata=p ? `${p.width}x${p.height} · ${p.kind==="video" ? t("动态壁纸","Dynamic wallpapers") : t("静态壁纸","Static wallpapers")}` : t("官方目录","Official library");
-  return `<div class="HomeRoot"><section class="HomeHero"><div class="preview current" data-wallpaper-hero="${h(p?.id||'')}" data-wallpaper-hero-src="${h(image)}" style="--image:none;--tone-a:${h(tone.toneA)};--tone-b:${h(tone.toneB)}">${imageMarkup}</div>${arrows}<div class="HomeDots">${slides}</div><div class="HomeHoverOverlay"><div class="HoverBody"><div class="HoverTitle">${h(title)}</div><div class="CardActions">${action}</div></div><div class="HoverMetaRow">${metadata}</div></div></section>${toolbar("home")}</div>`;
+  const p=items[index];
+  const image=p.url || "";
+  const tone=wallpaperCardTones(p);
+  const imageMarkup=image ? `<img class="preview-image" src="${h(image)}" alt="" decoding="async" fetchpriority="high" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2">` : "";
+  const slides=items.map((_,i)=>`<button class="dot${i === index ? " active" : ""}" data-dot="${i}" aria-label="${t(`第 ${i + 1} 张图片`,`Slide ${i + 1}`)}" aria-current="${i === index}"></button>`).join("");
+  const arrows=items.length>1 ? [-1,1].map((delta) => `<button class="home-arrow ${delta < 0 ? "prev" : "next"}" data-slide="${delta}" aria-label="${delta < 0 ? t("上一张","Previous slide") : t("下一张","Next slide")}"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>`).join("") : "";
+  const actions=`<button class="card-action" data-carousel-action="import">${t("+ 上传轮播图","+ Add slide")}</button>${p.removable ? `<button class="card-action" data-carousel-action="remove" data-carousel-id="${h(p.id)}">${t("移除","Remove")}</button>` : ""}`;
+  const customCount=(state.homeCarousel?.items || []).length;
+  const metadata=customCount ? `${index + 1} / ${customCount} · ${t("本地轮播相册（支持拖拽上传）","Local carousel (drag & drop supported)")}` : t("默认示例图 · 点击上传或拖拽本地图片到此处","Default preview · click Add slide or drop local images here");
+  return `<div class="HomeRoot" data-carousel-drop-zone="true"><section class="HomeHero"><div class="preview current" data-wallpaper-hero="${h(p.id)}" data-wallpaper-hero-src="${h(image)}" style="--image:none;--tone-a:${h(tone.toneA)};--tone-b:${h(tone.toneB)}">${imageMarkup}</div>${arrows}<div class="HomeDots">${slides}</div><div class="HomeHoverOverlay"><div class="HoverBody"><div class="HoverTitle">${h(p.title)}</div><div class="CardActions">${actions}</div></div><div class="HoverMetaRow">${metadata}</div></div></section>${toolbar("home")}</div>`;
 }
 export function card(item, state, isWidget = false) {
   const display=localizedItem(item);
@@ -242,14 +214,11 @@ export function library(state) {
 }
 export function search(state) {
   const local=state.wallpaper.library.map(item=>({...item,source:"local"}));
-  const localIds=new Set(state.wallpaper.library.map(item=>item.id));
-  const official=state.wallpaper.catalog.filter(item=>!item.libraryId ||
-    !localIds.has(item.libraryId)).map(item=>({...item,source:"official"}));
-  const result=searchCatalog([...local,...official,...modules.filter(item=>!item.hidden),...widgets.filter(item=>!item.hidden)],state.query);
+  const result=searchCatalog([...local,...modules.filter(item=>!item.hidden),...widgets.filter(item=>!item.hidden)],state.query);
   const pages=Math.max(1,Math.ceil(result.length/wallpaperPageSize));
   const page=Math.min(state.wallpaperSearchPage,pages);
   const pageItems=result.slice((page-1)*wallpaperPageSize,page*wallpaperPageSize);
-  return `<div class="ExperienceRoot"><div class="MarketShell"><section class="SearchResultsLayout wallpaper-search-results"><div class="SearchResultsHead">${back()}<div class="SearchResultsSearch">${searchBox(state.query)}</div></div><div class="wallpaper-grid">${pageItems.length?pageItems.map(item=>item.source?wallpaperCard(item,item.source):card(item,state,widgets.some(widget=>widget.id===item.id))).join(""):`<div class="empty">${t("没有找到匹配的内容","No matching content found")}</div>`}</div>${wallpaperPagination(page,pages,result.length)}<p class="availability">${t("搜索范围：我的壁纸、已载入的官方目录与桌面美化模块","Search scope: My wallpapers, the loaded official library and desktop styles")}</p></section></div></div>`;
+  return `<div class="ExperienceRoot"><div class="MarketShell"><section class="SearchResultsLayout wallpaper-search-results"><div class="SearchResultsHead">${back()}<div class="SearchResultsSearch">${searchBox(state.query)}</div></div><div class="wallpaper-grid">${pageItems.length?pageItems.map(item=>item.source?wallpaperCard(item,item.source):card(item,state,widgets.some(widget=>widget.id===item.id))).join(""):`<div class="empty">${t("没有找到匹配的内容","No matching content found")}</div>`}</div>${wallpaperPagination(page,pages,result.length)}<p class="availability">${t("搜索范围：我的壁纸与桌面美化模块","Search scope: My wallpapers and desktop styles")}</p></section></div></div>`;
 }
 function wallpaperMetadata(item) {
   const values=[
@@ -268,18 +237,10 @@ function wallpaperSettings(state,item) {
   const open=state.wallpaperPanel==="settings";
   const imageMarkup=image?`<img data-wallpaper-preview data-wallpaper-asset-source="${h(imageSource)}" src="${h(image)}"${fallback ? ` data-wallpaper-fallback-src="${h(fallback)}"` : ""} alt="">`:"";
   const unavailable=`<span data-wallpaper-info-fallback="true"${image ? " hidden" : ""}>${t("暂无预览图","Preview unavailable")}</span>`;
-  const engagement=selectedWallpaperEngagement(state,item);
-  const ready=engagement?.status==="ready" && !engagement.error;
-  const totals=item.officialId ? [
-    ["likes","heart",t("喜欢总数","Likes")],["downloads","download",t("下载总数","Downloads")],
-  ].map(([key,icon,label])=>`<div data-wallpaper-count="${key}"><span title="${label}" aria-label="${label}">${wallpaperIcon(icon)}</span><strong>${ready ? engagement[key] ?? "--" : "--"}</strong></div>`).join("") : "";
-  return `<aside class="wallpaper-info-sidebar" id="wallpaper-info-sidebar" data-wallpaper-overlay="settings" tabindex="-1" aria-label="${t("壁纸设置","Wallpaper settings")}"${open?"":" hidden"}><div class="wallpaper-info-thumbnail">${imageMarkup}${unavailable}<div class="wallpaper-info-overlay"><h3 title="${h(item.title)}">${h(item.title)}</h3><div class="wallpaper-info-meta">${wallpaperMetadata(item)}${totals}</div></div></div></aside>`;
+  return `<aside class="wallpaper-info-sidebar" id="wallpaper-info-sidebar" data-wallpaper-overlay="settings" tabindex="-1" aria-label="${t("壁纸设置","Wallpaper settings")}"${open?"":" hidden"}><div class="wallpaper-info-thumbnail">${imageMarkup}${unavailable}<div class="wallpaper-info-overlay"><h3 title="${h(item.title)}">${h(item.title)}</h3><div class="wallpaper-info-meta">${wallpaperMetadata(item)}</div></div></div></aside>`;
 }
 function wallpaperApplyLabel(state,item) {
-  const download=state.wallpaper.download;
-  if (download.id===(item.officialId || item.id) && download.status==="running")
-    return download.total>0 ? `${Math.min(100,Math.floor(download.received/download.total*100))}%` : t("下载中…","Downloading…");
-  if (!item.libraryItem) return t("下载并应用","Download and apply");
+  if (!item.libraryItem) return t("不可用","Unavailable");
   return state.wallpaper.displays.some(display=>wallpaperDisplayApplied(display,item)) ?
     t("取消应用","Unapply") : t("应用","Apply");
 }
@@ -301,31 +262,20 @@ function wallpaperDetailControls(state) {
   const item=selectedWallpaper(state);
   if (!item) return `<div class="wallpaper-detail-bar glass"><button class="wallpaper-detail-back" data-action="back" aria-label="${t("返回壁纸列表","Back to wallpapers")}" title="${t("返回壁纸列表","Back to wallpapers")}">${wallpaperIcon("back")}</button><span class="wallpaper-detail-info">${t("这张壁纸已不在库中","This wallpaper is no longer in the library")}</span></div>`;
   const local=item.libraryItem,busy=wallpaperBusy(state);
-  const download=state.wallpaper.download;
   const operationBlock=state.wallpaperStatus==="unavailable" ? wallpaperNotice(state) :
     state.wallpaperStatus==="loading" ? t("正在读取壁纸库，请稍候","Loading your wallpaper library. Please wait.") :
-    download.status==="running" ? t("正在下载壁纸，请稍候","Downloading wallpaper. Please wait.") :
     busy ? wallpaperError("WALLPAPER_BUSY") : "";
   const applyBlock=item.missing ? wallpaperError("missing-file") :
     item.kind==="video" && !state.wallpaper.playerAvailable ? wallpaperError("WALLPAPER_PLAYER_MISSING") :
     !state.wallpaper.displays.length ? t("未检测到可用的显示器","No display is available.") : operationBlock;
-  const canApply=!applyBlock && (!!local || !!item.officialId);
-  const downloadLabel=t("下载壁纸","Download wallpaper");
-  const downloadBlock=local?.missing ? wallpaperError("missing-file") :
-    !item.officialId ? t("本地壁纸无需下载","Local wallpaper does not need to be downloaded.") :
-    local ? t("这张壁纸已在我的壁纸中","This wallpaper is already in My wallpapers.") : operationBlock;
-  const engagement=selectedWallpaperEngagement(state,item);
-  const liked=engagement?.status==="ready" && !engagement.error && engagement.liked;
-  const likeTitle=engagement?.canLike ? liked?t("取消喜欢","Unlike"):t("喜欢","Like") :
-    state.wallpaperAccount.status!=="signed-in" ? t("登录 Lume 后可喜欢壁纸","Sign in to Lume to like wallpapers") :
-    t("喜欢状态暂不可用","Like status is unavailable");
+  const canApply=!applyBlock && !!local;
   const settingsOpen=state.wallpaperPanel==="settings";
   const applied=state.wallpaper.displays.some(display=>wallpaperDisplayApplied(display,item));
   const singleDirect=state.wallpaper.displays.length===1 && applied;
   const primary=`<div class="wallpaper-detail-apply-wrap"><button class="wallpaper-apply${applied ? " glass is-cancel" : ""}" ${singleDirect ? `data-wallpaper-action="stop" data-wallpaper-display="${h(state.wallpaper.displays[0].id)}"` : `data-wallpaper-panel="targets" aria-haspopup="menu" aria-expanded="${state.wallpaperPanel==="targets"}" aria-controls="wallpaper-target-menu"`}${applyBlock ? ` title="${h(applyBlock)}"` : ""}${disabled(!canApply)}><span>${wallpaperApplyLabel(state,item)}</span></button>${singleDirect ? "" : wallpaperApplyTargets(state,item,canApply)}</div>`;
-  const note=wallpaperNotice(state) || applyBlock || wallpaperEngagementError(engagement?.error);
+  const note=wallpaperNotice(state) || applyBlock;
   const preview=item.kind==="video" ? `<button class="wallpaper-preview-button" data-wallpaper-action="preview" aria-label="${t("播放预览","Play preview")}" title="${t("播放预览","Play preview")}" aria-pressed="false"${disabled(item.missing || state.wallpaperStatus==="unavailable")}>${wallpaperIcon("play")}</button>` : "";
-  return `<div class="wallpaper-detail-bar glass"><button class="wallpaper-detail-back" data-action="back" aria-label="${t("返回壁纸列表","Back to wallpapers")}" title="${t("返回壁纸列表","Back to wallpapers")}">${wallpaperIcon("back")}</button><div class="wallpaper-detail-info"><h2 class="wallpaper-detail-title" title="${h(item.title)}">${h(item.title)}</h2><div class="wallpaper-detail-meta">${wallpaperMetadata(item)}</div></div><button class="wallpaper-icon-action download" data-wallpaper-action="download" data-wallpaper-id="${h(item.officialId || item.id)}" aria-label="${downloadLabel}" title="${h(downloadBlock || downloadLabel)}"${disabled(downloadBlock)}>${wallpaperIcon("download")}</button><button class="wallpaper-icon-action delete" data-wallpaper-action="remove" data-wallpaper-id="${h(local?.id || "")}" aria-label="${t("从我的壁纸移除","Remove from My wallpapers")}" title="${t("从我的壁纸移除","Remove from My wallpapers")}"${disabled(!local || operationBlock)}>${wallpaperIcon("trash")}</button><button class="wallpaper-icon-action settings" data-wallpaper-panel="settings" aria-label="${t("壁纸设置","Wallpaper settings")}" title="${t("壁纸设置","Wallpaper settings")}" aria-expanded="${settingsOpen}" aria-controls="wallpaper-info-sidebar">${wallpaperIcon("settings")}</button>${item.officialId?`<div class="wallpaper-detail-engagement"><button class="wallpaper-icon-action" data-wallpaper-action="like" data-wallpaper-id="${h(item.officialId)}" aria-pressed="${!!liked}" aria-label="${liked?t("取消喜欢","Unlike"):t("喜欢","Like")}" title="${likeTitle}"${disabled(!canLikeWallpaper(state,item))}>${wallpaperIcon("heart")}</button></div>`:""}<div class="wallpaper-detail-actions">${primary}</div></div>${wallpaperSettings(state,item)}${preview}<div class="wallpaper-detail-notice" role="status">${h(note)}</div>`;
+  return `<div class="wallpaper-detail-bar glass"><button class="wallpaper-detail-back" data-action="back" aria-label="${t("返回壁纸列表","Back to wallpapers")}" title="${t("返回壁纸列表","Back to wallpapers")}">${wallpaperIcon("back")}</button><div class="wallpaper-detail-info"><h2 class="wallpaper-detail-title" title="${h(item.title)}">${h(item.title)}</h2><div class="wallpaper-detail-meta">${wallpaperMetadata(item)}</div></div><button class="wallpaper-icon-action delete" data-wallpaper-action="remove" data-wallpaper-id="${h(local?.id || "")}" aria-label="${t("从我的壁纸移除","Remove from My wallpapers")}" title="${t("从我的壁纸移除","Remove from My wallpapers")}"${disabled(!local || operationBlock)}>${wallpaperIcon("trash")}</button><button class="wallpaper-icon-action settings" data-wallpaper-panel="settings" aria-label="${t("壁纸设置","Wallpaper settings")}" title="${t("壁纸设置","Wallpaper settings")}" aria-expanded="${settingsOpen}" aria-controls="wallpaper-info-sidebar">${wallpaperIcon("settings")}</button><div class="wallpaper-detail-actions">${primary}</div></div>${wallpaperSettings(state,item)}${preview}<div class="wallpaper-detail-notice" role="status">${h(note)}</div>`;
 }
 export function wallpaperDetail(state) {
   const item=selectedWallpaper(state);
@@ -427,31 +377,31 @@ export function unavailablePage(title) {
 }
 // Update only carousel nodes: keep the toolbar/search DOM, input value and focus.
 export function updateHomeCarousel(root, state) {
-  const items=wallpaperHomeItems(state),hero=root.querySelector(".HomeHero");
+  const items=carouselDisplayItems(state),hero=root.querySelector(".HomeHero");
   if (!hero || !items.length) return;
   const index=((state.slide % items.length) + items.length) % items.length;
-  const p=items[index],imageSource=wallpaperHeroImageUrl(p),image=wallpaperAssetPreferredUrl(imageSource),
-    fallback=wallpaperAssetFallbackUrl(imageSource),
-    tone=wallpaperCardTones(p);
-  if (image) writeHomeHero(homeHeroRecord(p, imageSource, image, tone));
+  const p=items[index],image=p.url || "",tone=wallpaperCardTones(p);
+  const customCount=(state.homeCarousel?.items || []).length;
+  const metadata=customCount ? `${index + 1} / ${customCount} · ${t("本地轮播相册（支持拖拽上传）","Local carousel (drag & drop supported)")}` : t("默认示例图 · 点击上传或拖拽本地图片到此处","Default preview · click Add slide or drop local images here");
   const syncChrome = () => {
     hero.querySelector(".HoverTitle").textContent = p.title;
-    hero.querySelector(".HoverMetaRow").textContent =
-      `${p.width}x${p.height} · ${p.kind==="video" ? t("动态壁纸","Dynamic wallpapers") : t("静态壁纸","Static wallpapers")}`;
-    const action=hero.querySelector("[data-wallpaper-id]");
-    if (action) {
-      action.dataset.wallpaperId=p.id;
-      action.dataset.wallpaperSource="official";
+    hero.querySelector(".HoverMetaRow").textContent = metadata;
+    const actionsBox = hero.querySelector(".CardActions");
+    if (actionsBox) {
+      actionsBox.innerHTML = `<button class="card-action" data-carousel-action="import">${t("+ 上传轮播图","+ Add slide")}</button>${p.removable ? `<button class="card-action" data-carousel-action="remove" data-carousel-id="${h(p.id)}">${t("移除","Remove")}</button>` : ""}`;
     }
-    hero.querySelectorAll("[data-dot]").forEach((dot, i) => {
-      dot.classList.toggle("active", i === index);
-      dot.setAttribute("aria-current", String(i === index));
-    });
+    const slides=items.map((_,i)=>`<button class="dot${i === index ? " active" : ""}" data-dot="${i}" aria-label="${t(`第 ${i + 1} 张图片`,`Slide ${i + 1}`)}" aria-current="${i === index}"></button>`).join("");
+    const dotsBox=hero.querySelector(".HomeDots");
+    if (dotsBox && dotsBox.innerHTML!==slides) dotsBox.innerHTML=slides;
+    hero.querySelectorAll(".home-arrow").forEach(btn=>btn.remove());
+    if (items.length>1) {
+      const prevBtn = `<button class="home-arrow prev" data-slide="-1" aria-label="${t("上一张","Previous slide")}"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>`;
+      const nextBtn = `<button class="home-arrow next" data-slide="1" aria-label="${t("下一张","Next slide")}"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>`;
+      dotsBox?.insertAdjacentHTML("beforebegin", prevBtn + nextBtn);
+    }
   };
   hero.querySelector(".preview.prev")?.remove();
   const previous = hero.querySelector(".preview.current");
-  // A state publish (download progress, widget refresh, resource sampling) must
-  // not rebuild and re-decode the same hero: update only the surrounding chrome.
   if (previous?.dataset?.wallpaperHero === p.id && previous.dataset.wallpaperHeroSrc === image) {
     syncChrome();
     return;
@@ -467,10 +417,7 @@ export function updateHomeCarousel(root, state) {
   if (image) {
     const preview=document.createElement("img");
     preview.className="preview-image";
-    preview.dataset.wallpaperPreview="";
-    preview.dataset.wallpaperAssetSource=imageSource;
     preview.src=image;
-    if (fallback) preview.dataset.wallpaperFallbackSrc=fallback;
     preview.alt="";
     preview.decoding="async";
     preview.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2";

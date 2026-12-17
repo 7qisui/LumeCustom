@@ -22,6 +22,10 @@ export function validApplicationSettingsCommand(action, fields) {
   if (action==="removeGame") return exact(fields,["value"]) && integer(fields.value) && fields.value<16;
   if (["interfaceScale","previewInterfaceScale"].includes(action))
     return exact(fields,["value"]) && Number.isInteger(fields.value) && fields.value>=50 && fields.value<=75;
+  if (action === "uiBackgroundBlur")
+    return exact(fields, ["value"]) && Number.isInteger(fields.value) && fields.value >= 0 && fields.value <= 32;
+  if (action === "uiBackgroundDim")
+    return exact(fields, ["value"]) && Number.isInteger(fields.value) && fields.value >= 0 && fields.value <= 85;
   if (action === "language")
     return exact(fields, ["value"]) && ["zh-CN", "zh-TW", "en"].includes(fields.value);
   if (action === "uiTheme")
@@ -31,7 +35,8 @@ export function validApplicationSettingsCommand(action, fields) {
   if (["balancedMode", "autostart"].includes(action))
     return exact(fields, ["value"]) && typeof fields.value === "boolean";
   return ["snapshot", "checkUpdate", "downloadUpdate", "installUpdate",
-    "chooseWallpaperDirectory", "chooseDataDirectory", "chooseGame"].includes(action) && exact(fields, []);
+    "chooseWallpaperDirectory", "chooseDataDirectory", "chooseGame",
+    "chooseUiBackground", "clearUiBackground"].includes(action) && exact(fields, []);
 }
 
 function validAvatar(value) {
@@ -55,29 +60,31 @@ export function validAccountState(message) {
 export function validApplicationSettingsState(message) {
   const base = ["version", "type", "revision", "language", "balancedMode", "autostart", "busy",
     "error", "update"];
-  const hasTheme = Object.hasOwn(message || {}, "uiTheme");
-  if (Object.hasOwn(message||{},"gamePrograms")) {
-    if (!Array.isArray(message.gamePrograms)||message.gamePrograms.length>16||!message.gamePrograms.every(p=>text(p,2048)&&p.length>0))return false;
-    base.push("gamePrograms");
+  const allowedOptional = ["gamePrograms", "updateReminders", "dataDirectory", "wallpaperDirectory",
+    "interfaceScale", "uiTheme", "uiBackgroundImage", "uiBackgroundBlur", "uiBackgroundDim"];
+  if (!message || typeof message !== "object" || Array.isArray(message)) return false;
+  if (!base.every(key => Object.hasOwn(message, key))) return false;
+  if (!Object.keys(message).every(key => base.includes(key) || allowedOptional.includes(key))) return false;
+  if (Object.hasOwn(message, "gamePrograms")) {
+    if (!Array.isArray(message.gamePrograms) || message.gamePrograms.length > 16 ||
+      !message.gamePrograms.every(p => text(p, 2048) && p.length > 0)) return false;
   }
-  const settingsKeys=Object.hasOwn(message||{},"updateReminders")?[...base,"updateReminders"]:base;
-  const withPaths = [...settingsKeys, "dataDirectory", "wallpaperDirectory"];
-  // Older states carry no paths; accept both shapes so a host upgrade cannot
-  // lock the page out, but validate the paths whenever they are present.
-  const withScale=Object.hasOwn(message||{},'interfaceScale');
-  const keys=withScale?[...settingsKeys,'interfaceScale']:settingsKeys;
-  const pathKeys=withScale?[...withPaths,'interfaceScale']:withPaths;
-  const shapes=[settingsKeys,withPaths,keys,pathKeys];
-  const validShapes=hasTheme?shapes.map(shape=>[...shape,"uiTheme"]):shapes;
-  if (!validShapes.some(shape=>exact(message,shape))) return false;
-  if (withScale && (!Number.isInteger(message.interfaceScale)||message.interfaceScale<50||message.interfaceScale>75))return false;
-  if (Object.hasOwn(message||{},"dataDirectory") &&
+  const withScale = Object.hasOwn(message, "interfaceScale");
+  if (withScale && (!Number.isInteger(message.interfaceScale) || message.interfaceScale < 50 || message.interfaceScale > 75)) return false;
+  if (Object.hasOwn(message, "dataDirectory") !== Object.hasOwn(message, "wallpaperDirectory")) return false;
+  if (Object.hasOwn(message, "dataDirectory") &&
     !(text(message.dataDirectory, 260) && text(message.wallpaperDirectory, 260))) return false;
-  if (hasTheme && !["dark-violet","light-blue"].includes(message.uiTheme)) return false;
+  if (Object.hasOwn(message, "uiTheme") && !["dark-violet", "light-blue"].includes(message.uiTheme)) return false;
+  if (Object.hasOwn(message, "uiBackgroundImage") &&
+    !(text(message.uiBackgroundImage, 260) && /^[A-Za-z0-9._-]*$/.test(message.uiBackgroundImage))) return false;
+  if (Object.hasOwn(message, "uiBackgroundBlur") &&
+    (!Number.isInteger(message.uiBackgroundBlur) || message.uiBackgroundBlur < 0 || message.uiBackgroundBlur > 32)) return false;
+  if (Object.hasOwn(message, "uiBackgroundDim") &&
+    (!Number.isInteger(message.uiBackgroundDim) || message.uiBackgroundDim < 0 || message.uiBackgroundDim > 85)) return false;
   if (message.version !== 1 || message.type !== "app-settings-state" || !integer(message.revision) ||
     !["zh-CN", "zh-TW", "en"].includes(message.language) ||
     !["balancedMode", "autostart", "busy"].every((key) => typeof message[key] === "boolean") ||
-    (Object.hasOwn(message||{},"updateReminders")&&typeof message.updateReminders!=="boolean") ||
+    (Object.hasOwn(message, "updateReminders") && typeof message.updateReminders !== "boolean") ||
     !errorCode(message.error)) return false;
   const update = message.update;
   return exact(update, ["status", "version", "progress"]) &&

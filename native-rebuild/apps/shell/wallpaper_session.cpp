@@ -760,6 +760,14 @@ struct WallpaperSession::Impl {
         Publish();
     }
     void Refresh(bool videoOnly=false) {
+        if (!options.verification) {
+            (void)videoOnly;
+            catalog.clear();
+            catalogStatus="ready";
+            catalogError.clear();
+            Publish();
+            return;
+        }
         if(catalogStatus=="loading")return;
         // A previous first-run image fetch may have been interrupted. Preserve
         // the lightweight path only when that collection is already complete.
@@ -781,6 +789,12 @@ struct WallpaperSession::Impl {
         });
     }
     void Download(const std::string& id,std::vector<std::uint64_t> applyTargets={}) {
+        if (!options.verification) {
+            (void)id; (void)applyTargets;
+            error="WALLPAPER_CATALOG_NOT_FOUND";
+            Publish();
+            return;
+        }
         if(networkBusy){error="WALLPAPER_BUSY";Publish();return;}
         const auto selected=std::find_if(catalog.begin(),catalog.end(),[&](const auto& i){return i.id==id;});
         if(selected==catalog.end()){error="WALLPAPER_CATALOG_NOT_FOUND";Publish();return;}

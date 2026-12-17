@@ -109,34 +109,10 @@ SelfCheck Runtime(const fs::path& install) {
 }
 
 SelfCheck Wallpaper(const fs::path& install) {
-    SelfCheck check{"wallpaper", CheckStatus::Ok, "动态壁纸播放器", "mpv 与解密插件齐全", {}};
-    std::vector<std::string> missing;
-    for (const auto* name : {L"wallpaper-runtime\\mpv.exe", L"wallpaper-runtime\\lume-mpv-stream.dll", L"wallpaper-runtime\\d3dcompiler_43.dll"}) {
-        std::error_code error;
-        if (!fs::is_regular_file(install / name, error)) missing.push_back(Utf8(name));
-    }
-    if (!missing.empty()) {
-        check.status = CheckStatus::Problem;
-        check.detail = "缺少";
-        for (const auto& item : missing) check.detail += " " + item;
-        check.fix = "安全软件可能拦截或删除了壁纸播放器：把 Lume 安装目录加入信任区后重新安装 Lume。";
-    }
-    return check;
-}
-
-// Helper programs security software tends to quarantine: without
-// LumeIconHost.exe the organizer shows no icons (items still open in process).
-SelfCheck Helpers(const fs::path& install) {
-    SelfCheck check{"helpers", CheckStatus::Ok, "辅助程序", "图标与音乐辅助程序齐全", {}};
-    std::string missing;
-    for (const auto* name : {L"LumeIconHost.exe", L"LumeMusicHost.exe"}) {
-        std::error_code error;
-        if (!fs::is_regular_file(install / name, error)) missing += (missing.empty() ? "" : "、") + Utf8(name);
-    }
-    if (!missing.empty()) {
-        check.status = CheckStatus::Problem;
-        check.detail = "缺少 " + missing + "（图标收纳的图标、本地音乐可能无法使用）";
-        check.fix = "安全软件可能删除了这些文件：把 Lume 安装目录加入信任区后重新安装 Lume。";
+    SelfCheck check{"wallpaper", CheckStatus::Ok, "动态壁纸播放器", "mpv.exe 可用，支持本地视频与图片壁纸", {}};
+    std::error_code error;
+    if (!fs::is_regular_file(install / L"wallpaper-runtime\\mpv.exe", error)) {
+        check.detail = "未放置 mpv.exe（当前支持本地静态图片壁纸；如需本地视频壁纸可放入 wallpaper-runtime\\mpv.exe）";
     }
     return check;
 }
@@ -349,7 +325,6 @@ std::vector<SelfCheck> RunSelfChecks(const fs::path& installDirectory, const nlo
     };
     guard(Runtime, "runtime", "运行库（msvcp140 等）");
     guard(Wallpaper, "wallpaper", "动态壁纸播放器");
-    guard(Helpers, "helpers", "辅助程序");
     try { checks.push_back(GpuDecode()); } catch (...) { checks.push_back({"gpu-decode", CheckStatus::Unknown, "壁纸显卡解码", "检查时出错", {}}); }
     bool transparency = true;
     if (modules.is_object()) {

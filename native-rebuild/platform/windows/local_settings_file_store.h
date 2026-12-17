@@ -55,5 +55,6 @@ bool ApplyPendingDataMove(std::string& error);
 std::string GetApplicationSettingsPath();
 std::string GetDiagnosticsPath();
 std::string GetAccountRootPath();
+std::string GetCustomUiAssetsRootPath();
 
 }  // namespace lume::platform::windows

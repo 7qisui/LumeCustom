@@ -25,7 +25,10 @@ struct Preferences {
     int interfaceScale = 75;
     std::vector<std::string> gamePrograms;
     std::string uiTheme = "dark-violet";
-    bool updateReminders = true;
+    bool updateReminders = false;
+    std::string uiBackgroundImage;
+    int uiBackgroundBlur = 14;
+    int uiBackgroundDim = 45;
 };
 enum class ReadStatus { Missing, Loaded, Failed };
 struct FileRead {
@@ -118,6 +121,9 @@ public:
     bool Restore();
     bool SetLanguage(const std::string& language);
     bool SetUiTheme(const std::string& theme);
+    bool SetUiBackgroundImage(const std::string& image);
+    bool SetUiBackgroundBlur(int blur);
+    bool SetUiBackgroundDim(int dim);
     bool SetInterfaceScale(int percent);
     bool SetGamePrograms(std::vector<std::string> programs);
     bool SetBalancedMode(bool enabled);

@@ -50,6 +50,7 @@ struct DesktopApplicationOptions {
     std::string diagnosticsPath;
     WallpaperSessionOptions wallpaperOptions;
     ApplicationSettingsOptions applicationSettings;
+    std::string uiAssetsDirectory;
     UpdateNotificationOptions updateNotification;
     AccountSessionOptions accountOptions;
     MusicSessionOptions music;

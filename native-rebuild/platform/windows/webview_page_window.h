@@ -17,6 +17,7 @@ public:
     using WallpaperHandler = std::function<void(const ui::WallpaperPageCommand&)>;
     using WallpaperDropHandler = std::function<void(std::vector<std::wstring>)>;
     using MusicDropHandler = std::function<void(std::vector<std::wstring>)>;
+    using CarouselDropHandler = std::function<void(std::vector<std::wstring>)>;
     using ApplicationCommandHandler = std::function<void(std::wstring_view)>;
     using VisibilityHandler = std::function<void(bool)>;
     // UI-thread, non-reentrant manifest lookup: exact filename -> expected bytes.
@@ -34,6 +35,7 @@ public:
     void ConfigureMusicBackground(std::wstring mediaDirectory);
     void ConfigureMusicFonts(std::wstring fontDirectory, MusicFontAssetLookup lookup = {});
     void ConfigureMusicDrop(MusicDropHandler handler);
+    void ConfigureCustomAssets(std::wstring directory, CarouselDropHandler dropHandler = {});
     int Run(HINSTANCE instance, CommandHandler handler, bool verification = false,
         const std::wstring& verificationReadyScript = {},unsigned verificationRasterDpi = 0);
     void RequestClose();
@@ -47,7 +49,9 @@ private:
     WallpaperHandler wallpaperHandler_;
     WallpaperDropHandler wallpaperDropHandler_;
     MusicDropHandler musicDropHandler_;
+    CarouselDropHandler carouselDropHandler_;
     std::wstring wallpaperMediaDirectory_;
+    std::wstring customAssetsDirectory_;
     std::wstring musicBackgroundMediaDirectory_;
     std::wstring musicFontDirectory_;
     MusicFontAssetLookup musicFontAssetLookup_;

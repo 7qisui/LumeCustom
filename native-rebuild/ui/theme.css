@@ -1156,3 +1156,21 @@
   background: radial-gradient(circle,#9ca3af 2px,transparent 2.6px) left center / 12px 8px repeat-x,
     linear-gradient(var(--range-track),var(--range-track)) left center / 100% 4px no-repeat;
 }
+:root[data-ui-theme="light-blue"] #app.has-custom-bg {
+  background: transparent;
+}
+:root[data-ui-theme="light-blue"] #app.has-custom-bg :is(.ExperienceRoot, .DesktopBeautyLayout, .settings--sidebar, .application-settings, .settings, .settings-body) {
+  background: transparent;
+}
+:root[data-ui-theme="light-blue"] #app.has-custom-bg :is(.settings--sidebar, .application-settings) {
+  --beauty-panel: rgba(255, 255, 255, 0.72);
+  --beauty-control: rgba(240, 244, 250, 0.78);
+}
+:root[data-ui-theme="light-blue"] #app.has-custom-bg .settings-side-nav {
+  background: rgba(237, 243, 250, 0.78);
+  backdrop-filter: blur(18px);
+}
+:root[data-ui-theme="light-blue"] #app.has-custom-bg :is(.application-settings__field, .application-settings__brand, .application-settings__copyright, .application-settings__diagnostics-intro, .settings-card, .Card) {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px);
+}

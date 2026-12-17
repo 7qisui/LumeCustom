@@ -358,9 +358,9 @@ struct DynamicIslandSession::Impl {
         return value;
     }
     static bool Released(dynamic_island::ExpandedWidget value) {
-        return value==dynamic_island::ExpandedWidget::Music||value==dynamic_island::ExpandedWidget::CalendarWeather||
+        return value==dynamic_island::ExpandedWidget::Music||
             value==dynamic_island::ExpandedWidget::Todos||value==dynamic_island::ExpandedWidget::Clock||
-            value==dynamic_island::ExpandedWidget::System||value==dynamic_island::ExpandedWidget::Countdown;
+            value==dynamic_island::ExpandedWidget::Countdown;
     }
     void StopWindows() {analysisVisible=false;mirrors.clear();window.Stop();}
     bool ProjectDisplay(const widget::Preferences& next,const IslandDisplay& value) {
@@ -552,14 +552,10 @@ struct DynamicIslandSession::Impl {
         if(!SaveDisplay(next)){error=!prefs.enabled||ProjectDisplay(prefs,previous)?"save":"rollback";Paint();return false;}
         display=next;SyncWeatherConsumer(prefs.enabled);RefreshWeather();error.clear();return true;
     }
-    void SyncWeatherConsumer(bool enabled) {
-        const auto& notifications=notificationPreferences.Snapshot();
-        const bool wanted=enabled&&(
-            dynamic_island::HasExpandedWidget(ReleasedDisplay(display).expandedWidgets,dynamic_island::ExpandedWidget::CalendarWeather)||
-            notifications.weatherSevere||notifications.weatherRain||notifications.weatherTemperatureDrop);
-        if(wanted==weatherRequested)return;
-        weatherRequested=wanted;
-        if(options.weatherActive)options.weatherActive(wanted);
+    void SyncWeatherConsumer(bool) {
+        if(!weatherRequested)return;
+        weatherRequested=false;
+        if(options.weatherActive)options.weatherActive(false);
     }
     std::uint64_t Now()const {return options.monotonicMillis?options.monotonicMillis():GetTickCount64();}
     IslandReminderTick NotificationContext() const {
@@ -820,7 +816,9 @@ struct DynamicIslandSession::Impl {
         if(((lastReceiverState.qq=="connected"||lastReceiverState.qq=="attention")&&receiverState.qq!="connected"&&receiverState.qq!="attention")||
             (lastReceiverState.wechat=="listening"&&receiverState.wechat!="listening"))ClearNotifications();
         lastReceiverState=receiverState;
-        for(auto& reminder:reminderScheduler.Tick(p,tick)){
+        auto configured=p;
+        configured.weatherSevere=configured.weatherRain=configured.weatherTemperatureDrop=false;
+        for(auto& reminder:reminderScheduler.Tick(configured,tick)){
             constexpr const char* reminderIcons[]={"water","stand","sleep","severe","rain","temperature","off-work"};
             IslandNotification notice{std::move(reminder.id),std::move(reminder.title),std::move(reminder.body),{},reminderIcons[static_cast<std::size_t>(reminder.kind)]};
             if(reminder.kind==IslandReminderKind::OffWork&&reminder.style=="squidward"){
@@ -1251,20 +1249,10 @@ void DynamicIslandSession::RecordPomodoroReminder(pomodoro::Phase phase) {
     if (record) record();
 }
 bool DynamicIslandSession::UpdateRemindersEnabled() const {
-    return !impl_->stopped && impl_->notificationsEnabled && impl_->notificationPreferences.Snapshot().updateEnabled;
+    return false;
 }
-bool DynamicIslandSession::ShowUpdateNotice(const std::string& version) {
-    if (!UpdateRemindersEnabled() || version.empty() || version.size() > 80 || impl_->NotificationContext().locked) return false;
-    const auto displayVersion = lume::text::Wide(version);
-    if (displayVersion.empty()) return false;
-    IslandNotification notice{"update-" + version,
-        impl_->english ? L"LumeDesktop update available" : L"LumeDesktop 有新版本",
-        impl_->english ? L"Version " + displayVersion + L" · Click for details" : L"版本 " + displayVersion + L" · 点击查看更新",
-        impl_->options.openUpdateSettings, "update", "lume-update"};
-    // The scheduling ledger counts only a popup actually shown. If the island
-    // is busy with another reminder, the automatic scheduler will try again.
-    notice.requireImmediate = true;
-    return impl_->PresentNotification(std::move(notice));
+bool DynamicIslandSession::ShowUpdateNotice(const std::string&) {
+    return false;
 }
 void DynamicIslandSession::RefreshTodos(){if(!impl_->stopped)impl_->EachWindow([](auto& target){target.RefreshTodos();});}
 void DynamicIslandSession::RefreshWeather(){impl_->RefreshWeather();}

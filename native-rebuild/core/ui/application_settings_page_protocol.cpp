@@ -30,6 +30,10 @@ std::optional<ApplicationSettingsPageCommand> ParseApplicationSettingsPageJson(s
         else if (action == "installUpdate") command.action = ApplicationSettingsAction::InstallUpdate;
         else if (action == "chooseWallpaperDirectory") command.action = ApplicationSettingsAction::ChooseWallpaperDirectory;
         else if (action == "chooseDataDirectory") command.action = ApplicationSettingsAction::ChooseDataDirectory;
+        else if (action == "chooseUiBackground") command.action = ApplicationSettingsAction::ChooseUiBackground;
+        else if (action == "clearUiBackground") command.action = ApplicationSettingsAction::ClearUiBackground;
+        else if (action == "uiBackgroundBlur") { command.action = ApplicationSettingsAction::UiBackgroundBlur; hasValue = true; }
+        else if (action == "uiBackgroundDim") { command.action = ApplicationSettingsAction::UiBackgroundDim; hasValue = true; }
         else if (action == "language") { command.action = ApplicationSettingsAction::Language; hasValue = true; }
         else if (action == "uiTheme") { command.action = ApplicationSettingsAction::UiTheme; hasValue = true; }
         else if (action == "balancedMode") { command.action = ApplicationSettingsAction::BalancedMode; hasValue = true; }
@@ -58,6 +62,12 @@ std::optional<ApplicationSettingsPageCommand> ParseApplicationSettingsPageJson(s
                        command.action == ApplicationSettingsAction::PreviewInterfaceScale) {
                 if (!value.is_number_integer() || value < 50 || value > 75) return {};
                 command.scalePercent = value.get<int>();
+            } else if (command.action == ApplicationSettingsAction::UiBackgroundBlur) {
+                if (!value.is_number_integer() || value < 0 || value > 32) return {};
+                command.backgroundValue = value.get<int>();
+            } else if (command.action == ApplicationSettingsAction::UiBackgroundDim) {
+                if (!value.is_number_integer() || value < 0 || value > 85) return {};
+                command.backgroundValue = value.get<int>();
             } else {
                 if (!value.is_boolean()) return {};
                 command.flag = value.get<bool>();

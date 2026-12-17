@@ -43,6 +43,7 @@ constexpr UINT kWallpaperDropMessage = WM_APP + 25;
 constexpr UINT kApplicationCommandMessage = WM_APP + 26;
 constexpr UINT kLifecycleCleanupMessage = WM_APP + 27;
 constexpr UINT kMusicDropMessage = WM_APP + 28;
+constexpr UINT kCarouselDropMessage = WM_APP + 29;
 constexpr UINT_PTR kStartupTimeout = 1;
 constexpr UINT_PTR kCleanupTimeout = 2;
 constexpr UINT_PTR kIntegrityPoll = 3;
@@ -65,7 +66,7 @@ std::filesystem::path ProfileDirectory(bool verification) {
     if (verification) return ExecutableDirectory() / L"test-webview-profile" / std::to_wstring(GetCurrentProcessId());
     PWSTR local = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) return {};
-    const auto path = std::filesystem::path(local) / L"Lume" / L"WebView2";
+    const auto path = std::filesystem::path(local) / L"LumeCustom" / L"WebView2";
     CoTaskMemFree(local);
     return path;
 }
@@ -209,17 +210,21 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
     WallpaperHandler wallpaperHandler;
     WallpaperDropHandler wallpaperDropHandler;
     MusicDropHandler musicDropHandler;
+    CarouselDropHandler carouselDropHandler;
     ApplicationCommandHandler applicationHandler;
     VisibilityHandler visibilityHandler;
     std::wstring wallpaperMediaDirectory;
+    std::wstring customAssetsDirectory;
     std::wstring musicFontDirectory;
     MusicFontAssetLookup musicFontAssetLookup;
     std::deque<ui::WallpaperPageCommand> wallpaperCommands;
     std::deque<std::vector<std::wstring>> wallpaperDrops;
     std::deque<std::vector<std::wstring>> musicDrops;
+    std::deque<std::vector<std::wstring>> carouselDrops;
     std::deque<std::wstring> applicationCommands;
     bool wallpaperDropZoneLocal = false;
     bool musicDropZoneLocal = false;
+    bool carouselDropZoneLocal = false;
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> view;
@@ -247,6 +252,7 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         wallpaperCommands.clear();
         wallpaperDrops.clear();
         musicDrops.clear();
+        carouselDrops.clear();
         applicationCommands.clear();
         closing = true;
         if (hwnd) KillTimer(hwnd, kStartupTimeout);
@@ -269,6 +275,7 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         wallpaperHandler = {};
         wallpaperDropHandler = {};
         musicDropHandler = {};
+        carouselDropHandler = {};
         applicationHandler = {};
         visibilityHandler = {};
         musicFontAssetLookup = {};
@@ -438,11 +445,16 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
     void SetDropZone(ui::PageCommand command) {
         wallpaperDropZoneLocal = command == ui::PageCommand::WallpaperDropZoneLocal;
         musicDropZoneLocal = command == ui::PageCommand::MusicDropZone;
+        carouselDropZoneLocal = command == ui::PageCommand::CarouselDropZone;
     }
-    void QueueDrop(ICoreWebView2WebMessageReceivedEventArgs* args, bool music) {
-        const bool enabled = music ? musicDropZoneLocal : wallpaperDropZoneLocal;
-        const bool available = music ? static_cast<bool>(musicDropHandler) : static_cast<bool>(wallpaperDropHandler);
-        auto& drops = music ? musicDrops : wallpaperDrops;
+    enum class DropTarget { Wallpaper, Music, Carousel };
+    void QueueDrop(ICoreWebView2WebMessageReceivedEventArgs* args, DropTarget target) {
+        const bool enabled = target == DropTarget::Music ? musicDropZoneLocal :
+            target == DropTarget::Carousel ? carouselDropZoneLocal : wallpaperDropZoneLocal;
+        const bool available = target == DropTarget::Music ? static_cast<bool>(musicDropHandler) :
+            target == DropTarget::Carousel ? static_cast<bool>(carouselDropHandler) : static_cast<bool>(wallpaperDropHandler);
+        auto& drops = target == DropTarget::Music ? musicDrops :
+            target == DropTarget::Carousel ? carouselDrops : wallpaperDrops;
         if (!enabled || !available || drops.size() >= 4) return;
         ComPtr<ICoreWebView2WebMessageReceivedEventArgs2> extended;
         if (FAILED(args->QueryInterface(InterfaceId(kMessageArgs2Id),reinterpret_cast<void**>(extended.Put())))) return;
@@ -466,7 +478,8 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
             if (!std::filesystem::path(paths.back()).is_absolute()) return;
         }
         drops.push_back(std::move(paths));
-        const auto message = music ? kMusicDropMessage : kWallpaperDropMessage;
+        const auto message = target == DropTarget::Music ? kMusicDropMessage :
+            target == DropTarget::Carousel ? kCarouselDropMessage : kWallpaperDropMessage;
         if (!PostMessageW(hwnd,message,0,0)) drops.pop_back();
     }
     void Command(ui::PageCommand command) {
@@ -479,9 +492,11 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
         case C::Drag: if (!fullscreen) PostMessageW(hwnd, kDragMessage, 0, 0); return;
         case C::WallpaperDropZoneLocal:
         case C::MusicDropZone:
+        case C::CarouselDropZone:
         case C::WallpaperDropZoneNone: SetDropZone(command); return;
         case C::WallpaperDropFiles: return;
         case C::MusicDropFiles: return;
+        case C::CarouselDropFiles: return;
         case C::Ready:
             if(ready)return;
             ready = true; lifecycle.OnReady(); KillTimer(hwnd, kStartupTimeout); InvalidateRect(hwnd,nullptr,TRUE); NotifyWindow(); break;
@@ -551,6 +566,10 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
             hr=mapped->SetVirtualHostNameToFolderMapping(L"lume-wallpaper.local",
                 wallpaperMediaDirectory.c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);
         }
+        if(SUCCEEDED(hr)&&!customAssetsDirectory.empty()) {
+            hr=mapped->SetVirtualHostNameToFolderMapping(L"lume-custom.local",
+                customAssetsDirectory.c_str(),COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);
+        }
         if (FAILED(hr)) { Fail(L"无法加载本地界面资源", hr); return; }
         const auto fontWeak = weak_from_this();
         auto fontResource = Handler<ICoreWebView2WebResourceRequestedEventHandler,
@@ -608,10 +627,12 @@ struct WebViewPageWindow::State : std::enable_shared_from_this<State> {
                     // Finish the COM event before dispatching any native command.
                     if(command==ui::PageCommand::WallpaperDropZoneLocal ||
                         command==ui::PageCommand::MusicDropZone ||
+                        command==ui::PageCommand::CarouselDropZone ||
                         command==ui::PageCommand::WallpaperDropZoneNone)
                         self->SetDropZone(command);
-                    else if(command==ui::PageCommand::WallpaperDropFiles)self->QueueDrop(args,false);
-                    else if(command==ui::PageCommand::MusicDropFiles)self->QueueDrop(args,true);
+                    else if(command==ui::PageCommand::WallpaperDropFiles)self->QueueDrop(args,DropTarget::Wallpaper);
+                    else if(command==ui::PageCommand::MusicDropFiles)self->QueueDrop(args,DropTarget::Music);
+                    else if(command==ui::PageCommand::CarouselDropFiles)self->QueueDrop(args,DropTarget::Carousel);
                     else if(command!=ui::PageCommand::Invalid)PostMessageW(self->hwnd,kPageCommandMessage,static_cast<WPARAM>(command),0);
                     else {
                         bool handled=false;
@@ -788,6 +809,13 @@ LRESULT CALLBACK WebViewPageWindow::WindowProc(HWND hwnd, UINT message, WPARAM w
         if (callback) callback(std::move(paths));
         return 0;
     }
+    case kCarouselDropMessage: {
+        if (state->closing || state->carouselDrops.empty()) return 0;
+        auto paths=std::move(state->carouselDrops.front());state->carouselDrops.pop_front();
+        const auto callback=state->carouselDropHandler;
+        if (callback) callback(std::move(paths));
+        return 0;
+    }
     case kApplicationCommandMessage: {
         if(state->closing||state->applicationCommands.empty())return 0;
         const auto keepAlive=state->shared_from_this();
@@ -847,7 +875,9 @@ int WebViewPageWindow::Run(HINSTANCE instance,CommandHandler handler,bool verifi
     state_->wallpaperHandler=wallpaperHandler_;
     state_->wallpaperDropHandler=wallpaperDropHandler_;
     state_->musicDropHandler=musicDropHandler_;
+    state_->carouselDropHandler=carouselDropHandler_;
     state_->wallpaperMediaDirectory=wallpaperMediaDirectory_;
+    state_->customAssetsDirectory=customAssetsDirectory_;
     state_->musicFontDirectory=musicFontDirectory_;
     state_->musicFontAssetLookup=musicFontAssetLookup_;
     state_->applicationHandler=applicationHandler_;
@@ -930,6 +960,10 @@ void WebViewPageWindow::ConfigureWallpaper(WallpaperHandler handler,std::wstring
 }
 void WebViewPageWindow::ConfigureMusicDrop(MusicDropHandler handler) {
     musicDropHandler_=std::move(handler);
+}
+void WebViewPageWindow::ConfigureCustomAssets(std::wstring directory, CarouselDropHandler dropHandler) {
+    customAssetsDirectory_=std::move(directory);
+    carouselDropHandler_=std::move(dropHandler);
 }
 void WebViewPageWindow::ConfigureMusicBackground(std::wstring mediaDirectory) {
     musicBackgroundMediaDirectory_=std::move(mediaDirectory);

@@ -5,7 +5,7 @@ import {syncSettingsControlBusy} from './settings-frame.js';
 
 // Thumbnails are bundled images rendered by the desktop component. Browsing
 // styles never starts a live preview or changes the enabled widget layout.
-const categories=[...([0,1,4,5,3,6].map(id=>expandedWidgets[id]))];
+const categories=[...([0,4,5,6].map(id=>expandedWidgets[id]))];
 export const islandStyleWidgets=categories.map(([key])=>key);
 const selectedWidget=state=>islandStyleWidgets.includes(state.islandStyleWidget)?state.islandStyleWidget:'clock';
 function newYearPreview(){

@@ -131,7 +131,9 @@ struct MediaFoundation {
     }
     bool Start(){
         if(started)return true;
-        return startup&&shutdown&&attributes&&mediaType&&sourceReader&&(started=SUCCEEDED(startup(MF_VERSION,MFSTARTUP_LITE)));
+        if(!startup||!shutdown||!attributes||!mediaType||!sourceReader)return false;
+        started=SUCCEEDED(startup(MF_VERSION,MFSTARTUP_LITE));
+        return started;
     }
 };
 constexpr DWORD kVideoStream=static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);

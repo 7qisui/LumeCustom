@@ -123,6 +123,9 @@ bool Service::Save(const Preferences& preferences, bool saveAutostart, bool rest
                  decoded.preferences.language != preferences.language ||
                  decoded.preferences.balancedMode != preferences.balancedMode ||
                  decoded.preferences.uiTheme != preferences.uiTheme ||
+                 decoded.preferences.uiBackgroundImage != preferences.uiBackgroundImage ||
+                 decoded.preferences.uiBackgroundBlur != preferences.uiBackgroundBlur ||
+                 decoded.preferences.uiBackgroundDim != preferences.uiBackgroundDim ||
                  decoded.preferences.gamePrograms != preferences.gamePrograms ||
                  decoded.preferences.interfaceScale != preferences.interfaceScale ||
                  decoded.preferences.updateReminders != preferences.updateReminders ||
@@ -160,6 +163,31 @@ bool Service::SetUiTheme(const std::string& theme) {
     if (theme != "dark-violet" && theme != "light-blue") { Fail("preferences-save"); return false; }
     auto next = state_.preferences;
     next.uiTheme = theme;
+    return Save(next);
+}
+bool Service::SetUiBackgroundImage(const std::string& image) {
+    if (!Ready()) return false;
+    if (image.size() > 160 || image.find("..") != std::string::npos ||
+        image.find_first_of("/\\\r\n\0", 0, 5) != std::string::npos) {
+        Fail("preferences-save");
+        return false;
+    }
+    auto next = state_.preferences;
+    next.uiBackgroundImage = image;
+    return Save(next);
+}
+bool Service::SetUiBackgroundBlur(int blur) {
+    if (!Ready()) return false;
+    if (blur < 0 || blur > 32) { Fail("preferences-save"); return false; }
+    auto next = state_.preferences;
+    next.uiBackgroundBlur = blur;
+    return Save(next);
+}
+bool Service::SetUiBackgroundDim(int dim) {
+    if (!Ready()) return false;
+    if (dim < 0 || dim > 85) { Fail("preferences-save"); return false; }
+    auto next = state_.preferences;
+    next.uiBackgroundDim = dim;
     return Save(next);
 }
 bool Service::SetGamePrograms(std::vector<std::string> programs) {

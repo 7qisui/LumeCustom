@@ -28,6 +28,8 @@ struct ApplicationSettingsOptions {
     // Stores a chosen user-data folder for the next launch; the shell owns the
     // persistence so this session stays platform-free.
     std::function<bool(const std::string&)> setDataDirectory;
+    // Folder mapped to https://lume-custom.local/ for user-chosen UI background images.
+    std::string uiAssetsDirectory;
 };
 class ApplicationSettingsSession final {
 public:

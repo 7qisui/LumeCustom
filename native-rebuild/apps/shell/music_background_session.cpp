@@ -433,8 +433,10 @@ struct MediaFoundation {
         if (platform) FreeLibrary(platform);
     }
     bool Start() {
-        return startup && shutdown && attributes && mediaType && byteStream && sourceReader &&
-            (started = SUCCEEDED(startup(MF_VERSION, MFSTARTUP_LITE)));
+        if (started) return true;
+        if (!startup || !shutdown || !attributes || !mediaType || !byteStream || !sourceReader) return false;
+        started = SUCCEEDED(startup(MF_VERSION, MFSTARTUP_LITE));
+        return started;
     }
 };
 

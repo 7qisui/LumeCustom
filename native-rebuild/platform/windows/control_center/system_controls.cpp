@@ -546,7 +546,11 @@ bool OpenTrayOverflow(POINT anchor) {
         // Explorer may have finished opening during Invoke; do not sleep first.
         if(invoked){
             const auto deadline=GetTickCount64()+1200;
-            while(!(overflow=VisibleOverflow())&&GetTickCount64()<deadline)Sleep(12);
+            overflow=VisibleOverflow();
+            while(!overflow&&GetTickCount64()<deadline){
+                Sleep(12);
+                overflow=VisibleOverflow();
+            }
         }
     }
     if(!overflow)return finish(false,invoked?"tray-open-unconfirmed":"overflow-button-unavailable");

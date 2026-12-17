@@ -71,8 +71,9 @@ export const initialState = () => ({
   dockStatus:"loading",dockError:"",dockLoadStatus:"fresh",dockMaterialStatus:"inactive",
   ...initialIslandState(),
   wallpaper:{revision:-1,status:"idle",error:"",loadStatus:"fresh",playerAvailable:false,
-    catalogStatus:"idle",catalogError:"",catalog:[],library:[],likedIds:[],displays:[],
+    catalogStatus:"ready",catalogError:"",catalog:[],library:[],likedIds:[],displays:[],
     download:{id:"",status:"idle",received:0,total:0,error:""},pauseFullscreen:false},
+  homeCarousel:{items:[]},
   wallpaperStatus:"loading",wallpaperRequestRevision:null,wallpaperCatalogRequested:false,
   wallpaperEngagement:emptyWallpaperEngagement(),
   wallpaperAccount:{revision:-1,status:"signed-out",id:""},
@@ -90,29 +91,18 @@ export function organizerDisplayedEnabled(state) {
 const views = [
   "home",
   "wallpaperLocal",
-  "wallpaperOfficial",
   "desktopBeauty",
   "widgets",
   "clock",
-  "calendar",
-  "performance",
-  "pomodoro",
   "countdown",
   "moments",
-  "spectrum",
-  "almanac",
   "todayTodo",
-  "weather",
-  "organizer",
   "icons",
   "taskbar",
-  "minimize",
-  "radial",
   "dock",
   "dynamicIsland",
   "search",
   "wallpaperDetail",
-  "music",
   "applicationSettings",
   "unavailable",
 ];
@@ -230,6 +220,9 @@ export function reduce(state, event) {
       return { ...state, status: "unavailable" };
     case "host": {
       const m = event.message;
+      if(m.type==="home-carousel-state" && Array.isArray(m.items)) {
+        return {...state,homeCarousel:{items:m.items.map(item=>({...item}))}};
+      }
       if(m.type==="dock-state") {
         const failed=!!m.error||m.loadStatus==="failed";
         const pending=state.dockStatus==="saving"&&m.result==="snapshot"&&!failed;

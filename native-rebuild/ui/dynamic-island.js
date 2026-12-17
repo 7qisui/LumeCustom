@@ -11,7 +11,7 @@ import {islandStyles,syncIslandStyles} from './island-styles.js';
 // Focus remains hidden; music, the calendar, to-dos, clock, performance and countdown
 // are offered. The host keeps any saved layout and projects
 // it the same way, so a hidden-only layout falls back to music.
-const availableExpandedWidgets=[0,1,4,5,3,6];
+const availableExpandedWidgets=[0,4,5,6];
 const releasedLayout=code=>{
   const ids=decodeExpandedLayout(code??1);if(!ids)return 1;
   const shown=ids.filter(id=>availableExpandedWidgets.includes(id));

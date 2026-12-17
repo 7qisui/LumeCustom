@@ -28,7 +28,69 @@ bool SavesPreferences(const Job& job) {
         job.command.action == ApplicationSettingsAction::InterfaceScale ||
         job.command.action == ApplicationSettingsAction::Autostart ||
         job.command.action == ApplicationSettingsAction::UpdateReminders ||
-        job.command.action == ApplicationSettingsAction::SetWallpaperDirectory);
+        job.command.action == ApplicationSettingsAction::SetWallpaperDirectory ||
+        job.command.action == ApplicationSettingsAction::SetUiBackgroundImage ||
+        job.command.action == ApplicationSettingsAction::UiBackgroundBlur ||
+        job.command.action == ApplicationSettingsAction::UiBackgroundDim);
+}
+std::string ChooseImageFile(HWND owner, const wchar_t* title) {
+    std::string chosen;
+    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    IFileOpenDialog* dialog = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&dialog)))) {
+        DWORD options = 0;
+        if (SUCCEEDED(dialog->GetOptions(&options)))
+            dialog->SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        const COMDLG_FILTERSPEC filter{L"图片文件", L"*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.avif"};
+        dialog->SetFileTypes(1, &filter);
+        dialog->SetTitle(title);
+        if (SUCCEEDED(dialog->Show(owner))) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dialog->GetResult(&item))) {
+                PWSTR path = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+                    const int bytes = WideCharToMultiByte(CP_UTF8, 0, path, -1, nullptr, 0, nullptr, nullptr);
+                    if (bytes > 0) {
+                        chosen.resize(static_cast<std::size_t>(bytes - 1));
+                        WideCharToMultiByte(CP_UTF8, 0, path, -1, chosen.data(), bytes, nullptr, nullptr);
+                    }
+                    CoTaskMemFree(path);
+                }
+                item->Release();
+            }
+        }
+        dialog->Release();
+    }
+    if (SUCCEEDED(initialized)) CoUninitialize();
+    return chosen;
+}
+void RemoveOldBackgrounds(const std::filesystem::path& dir, const std::string& keep = {}) {
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
+        if (!it->is_regular_file(error)) continue;
+        const auto name = it->path().filename().u8string();
+        if (name.rfind("ui-bg-", 0) == 0 && name != keep) std::filesystem::remove(it->path(), error);
+    }
+}
+std::string ImportUiBackground(const std::string& sourceUtf8, const std::string& assetsDirUtf8) {
+    if (sourceUtf8.empty() || assetsDirUtf8.empty()) return {};
+    std::error_code error;
+    const auto source = std::filesystem::u8path(sourceUtf8);
+    const auto dir = std::filesystem::u8path(assetsDirUtf8);
+    std::filesystem::create_directories(dir, error);
+    if (error) return {};
+    auto ext = source.extension().wstring();
+    for (auto& c : ext) c = static_cast<wchar_t>(towlower(c));
+    if (ext != L".png" && ext != L".jpg" && ext != L".jpeg" && ext != L".webp" && ext != L".bmp" && ext != L".avif")
+        return {};
+    const auto filename = "ui-bg-" + std::to_string(GetTickCount64()) +
+        std::filesystem::path(ext).u8string();
+    const auto dest = dir / std::filesystem::u8path(filename);
+    if (!std::filesystem::copy_file(source, dest, std::filesystem::copy_options::overwrite_existing, error) || error)
+        return {};
+    RemoveOldBackgrounds(dir, filename);
+    return filename;
 }
 struct UpdateCompletion {
     bool manual = true;
@@ -114,7 +176,7 @@ struct ApplicationSettingsSession::Impl {
     HWND window = nullptr;
     bool workerRunning = false, active = false, activePreference = false, restoreRequested = false;
     // Resolved once per preference change; the page reads them from every state.
-    std::string dataRoot, wallpaperRoot;
+    std::string dataRoot, wallpaperRoot, uiAssetsRoot;
     std::function<std::string(const std::string&)> wallpaperResolver;
     std::function<bool(const std::string&)> setDataDirectory;
     void RefreshPaths() {
@@ -131,6 +193,7 @@ struct ApplicationSettingsSession::Impl {
         : instance(module ? module : GetModuleHandleW(nullptr)), notify(std::move(callback)) {
         namespace windows = platform::windows;
         dataRoot = std::move(options.dataDirectory);
+        uiAssetsRoot = std::move(options.uiAssetsDirectory);
         wallpaperResolver = std::move(options.wallpaperDirectory);
         setDataDirectory = std::move(options.setDataDirectory);
         file = options.testPorts.preferencesFile ? std::move(options.testPorts.preferencesFile)
@@ -273,8 +336,16 @@ struct ApplicationSettingsSession::Impl {
         else switch (job.command.action) {
         case ApplicationSettingsAction::ChooseWallpaperDirectory:
         case ApplicationSettingsAction::ChooseDataDirectory:
+        case ApplicationSettingsAction::ChooseUiBackground:
+        case ApplicationSettingsAction::ClearUiBackground:
         case ApplicationSettingsAction::PreviewInterfaceScale:
             break;
+        case ApplicationSettingsAction::SetUiBackgroundImage:
+            service->SetUiBackgroundImage(job.command.directory); break;
+        case ApplicationSettingsAction::UiBackgroundBlur:
+            service->SetUiBackgroundBlur(job.command.backgroundValue); break;
+        case ApplicationSettingsAction::UiBackgroundDim:
+            service->SetUiBackgroundDim(job.command.backgroundValue); break;
         case ApplicationSettingsAction::Language: service->SetLanguage(job.command.language); break;
         case ApplicationSettingsAction::UiTheme: service->SetUiTheme(job.command.uiTheme); break;
         case ApplicationSettingsAction::ChooseGame:
@@ -301,45 +372,11 @@ struct ApplicationSettingsSession::Impl {
             service->SetWallpaperDirectory(job.command.directory); break;
         case ApplicationSettingsAction::InterfaceScale:
             service->SetInterfaceScale(job.command.scalePercent); break;
-        case ApplicationSettingsAction::CheckUpdate: {
-            if (!service->BeginCheck()) break;
-            const auto response = updates->Fetch(cancellation);
-            if (cancellation.cancelled) service->CancelCheck();
-            else {
-                auto result = !response.error.empty()
-                    ? application_settings::ManifestResult{{"error", {}, 0}, response.error}
-                    : application_settings::EvaluateManifest(response.body);
-                service->FinishCheck(result);
-                available = result.update.status == "available" && result.error.empty()
-                    ? std::optional<application_settings::ManifestResult>(result) : std::nullopt;
-                prepared = {};
-                completedJob.update = UpdateCompletion{job.manual, std::move(result)};
-            }
-            break;
-        }
+        case ApplicationSettingsAction::CheckUpdate:
         case ApplicationSettingsAction::DownloadUpdate:
-        case ApplicationSettingsAction::InstallUpdate: {
-            if (!available) { service->UnsupportedUpdate(); break; }
-            const auto release = *available;
-            if (job.command.action == ApplicationSettingsAction::DownloadUpdate) {
-                service->UpdateProgress({"downloading", release.update.version, 0});
-                prepared = installer->Download(release, cancellation, [&](int percent) {
-                    if (cancellation.cancelled) return;
-                    service->UpdateProgress({"downloading", release.update.version, std::clamp(percent, 0, 100)});
-                    std::lock_guard<std::mutex> lock(mutex);
-                    progressSnapshot = service->State();
-                    if (window) PostMessageW(window, CompletedMessage, 0, 0);
-                });
-            }
-            if (cancellation.cancelled) { service->UpdateProgress({"error", release.update.version, 0}, "update-cancelled"); break; }
-            if (!prepared.error.empty() || prepared.path.empty()) {
-                service->UpdateProgress({"error", release.update.version, 0}, prepared.error.empty() ? "update-cache" : prepared.error); break;
-            }
-            service->UpdateProgress({"installing", release.update.version, 100});
-            const auto error = installer->Launch(prepared, release, installDirectory);
-            service->UpdateProgress({error.empty() ? "installing" : "ready", release.update.version, 100}, error);
+        case ApplicationSettingsAction::InstallUpdate:
+            service->UnsupportedUpdate();
             break;
-        }
         case ApplicationSettingsAction::Snapshot: break;
         }
         completedJob.snapshot = service->State();
@@ -446,8 +483,8 @@ ApplicationSettingsSession::ApplicationSettingsSession(HINSTANCE instance, Appli
     : impl_(std::make_unique<Impl>(instance, std::move(options), std::move(notify), std::move(apply))) {}
 ApplicationSettingsSession::~ApplicationSettingsSession() = default;
 bool ApplicationSettingsSession::Restore() { return impl_->Enqueue({true, {}}); }
-bool ApplicationSettingsSession::RequestUpdateCheck(bool manual) {
-    return impl_->Enqueue({false, {ApplicationSettingsAction::CheckUpdate}, manual});
+bool ApplicationSettingsSession::RequestUpdateCheck(bool) {
+    return false;
 }
 void ApplicationSettingsSession::SetUpdateObserver(UpdateObserver observer) {
     if (GetCurrentThreadId() != impl_->owner || impl_->cancellation.cancelled) return;
@@ -479,6 +516,29 @@ std::optional<std::wstring> ApplicationSettingsSession::HandlePage(const ui::App
         if (!next.directory.empty()) impl_->Enqueue({false,std::move(next)});
         return State();
     }
+    case ApplicationSettingsAction::ChooseUiBackground: {
+        const auto chosen = ChooseImageFile(owner ? owner : impl_->window,
+            Preferences().language == "en" ? L"Choose interface background image" : L"选择界面背景图片");
+        if (chosen.empty()) return State();
+        const auto imported = ImportUiBackground(chosen, impl_->uiAssetsRoot);
+        if (imported.empty()) return State();
+        ui::ApplicationSettingsPageCommand write;
+        write.action = ApplicationSettingsAction::SetUiBackgroundImage;
+        write.directory = imported;
+        impl_->Enqueue({false, std::move(write)});
+        return State();
+    }
+    case ApplicationSettingsAction::ClearUiBackground: {
+        if (!impl_->uiAssetsRoot.empty())
+            RemoveOldBackgrounds(std::filesystem::u8path(impl_->uiAssetsRoot));
+        ui::ApplicationSettingsPageCommand write;
+        write.action = ApplicationSettingsAction::SetUiBackgroundImage;
+        impl_->Enqueue({false, std::move(write)});
+        return State();
+    }
+    case ApplicationSettingsAction::SetUiBackgroundImage:
+    case ApplicationSettingsAction::UiBackgroundBlur:
+    case ApplicationSettingsAction::UiBackgroundDim:
     case ApplicationSettingsAction::RemoveGame:
     case ApplicationSettingsAction::Language:
     case ApplicationSettingsAction::UiTheme:
@@ -488,10 +548,11 @@ std::optional<std::wstring> ApplicationSettingsSession::HandlePage(const ui::App
     case ApplicationSettingsAction::BalancedMode:
     case ApplicationSettingsAction::Autostart:
     case ApplicationSettingsAction::UpdateReminders:
+        impl_->Enqueue({false, command});
+        return State();
     case ApplicationSettingsAction::CheckUpdate:
     case ApplicationSettingsAction::DownloadUpdate:
     case ApplicationSettingsAction::InstallUpdate:
-        impl_->Enqueue({false, command});
         return State();
     }
     return {};

@@ -1,17 +1,20 @@
-# Lume Desktop
+# LumeCustom
 
-这是 Lume Windows 桌面客户端（壁纸、桌面组件、任务栏、Dock、灵动岛、音乐等）的源码。
-本次导出的版本和源码提交写在 [`SOURCE-REVISION.txt`](SOURCE-REVISION.txt)。
-源码同步与官网安装包发布分别进行；同版本号也可能包含后续修复，请用源码提交号区分快照。
+基于开源项目 [HloongDev/Lumedesktop](https://github.com/HloongDev/Lumedesktop)（v1.1.6）定制的 **纯本地、离线、免登录 Windows 桌面美化与壁纸客户端**。
 
-**当前公开版本：1.1.6** · [下载 Windows x64 安装包](https://github.com/HloongDev/Lumedesktop/releases/download/v1.1.6/LumeSetup-1.1.6.exe) · [版本说明](https://github.com/HloongDev/Lumedesktop/releases/tag/v1.1.6) · [构建说明](BUILDING.md)
+[**前往 GitHub Releases 下载安装包 / 便携版**](https://github.com/7qisui/LumeCustom/releases) · [构建说明](BUILDING.md) · [第三方许可](THIRD-PARTY.md)
 
-## 功能
+## 定制改动（相对原版）
 
-- 静态与动态壁纸、桌面组件和个性化材质。
-- Dock、启动台和 Windows 任务栏美化。
-- 灵动岛、日历、待办、倒数日与桌面时钟。
-- 音乐播放、歌词可视化及在线音乐平台适配。
+- **纯本地、零联网**：移除账号登录、用户设置、在线官方壁纸库、在线检查/弹窗更新、内置音乐播放（及音乐平台接口）和在线问题反馈链接。
+- **首页本地轮播**：去掉"前往"跳转与在线目录，支持本地点击上传或拖拽图片进入首页轮播及单张删除，持久化保存在 `Data/` 目录。
+- **自定义界面背景**：在「设置 → 通用 → 界面背景」中支持选择本地图片替代纯黑底色，并提供实时模糊度与暗色遮罩调节；启用后非首页管理页面自动呈半透明磨砂面板。
+- **精简桌面组件与灵动岛**：
+  - 保留一级模块：任务栏美化、图标隐藏、Dock 栏美化、灵动岛、桌面组件。
+  - 保留桌面组件：时间、待办清单、时光、倒数日。
+  - 灵动岛：保留外接媒体（Windows SMTC）、待办、时间、倒数日、小工具与日常/消息通知（移除天气与更新提醒）。
+- **数据完全隔离**：程序优先写入安装目录/可执行文件旁的 `Data/`（不可写时回落到 `%LOCALAPPDATA%\LumeCustom`），注册表使用 `HKCU\Software\LumeCustom`，不与原版配置冲突。
+- **动态视频壁纸（可选）**：静态图片壁纸开箱即用；如需在"我的壁纸"中播放本地视频壁纸，只需将第三方 `mpv.exe` 放入程序同级的 `wallpaper-runtime/` 目录。
 
 ## 目录
 
